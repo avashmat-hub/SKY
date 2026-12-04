@@ -24,5 +24,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "docs"]
+  "exclude": ["dist", "docs", "1235"]
 }

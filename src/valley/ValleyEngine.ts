@@ -21,6 +21,8 @@ import {
   COMPOSITE_POST_SHADER,
   DUST_FRAGMENT_SHADER,
   DUST_VERTEX_SHADER,
+  GRASS_FRAGMENT_SHADER,
+  GRASS_VERTEX_SHADER,
   TERRAIN_FRAGMENT_SHADER,
   TERRAIN_VERTEX_SHADER,
 } from './shaders';
@@ -80,6 +82,7 @@ export class ValleyEngine {
 
   private flowerMaterial!: THREE.ShaderMaterial;
   private leafMaterial!: THREE.ShaderMaterial;
+  private grassMaterial!: THREE.ShaderMaterial;
   private dustMaterial!: THREE.ShaderMaterial;
   private terrainMaterial!: THREE.ShaderMaterial;
   private lightRays: LightRayEntry[] = [];
@@ -163,6 +166,7 @@ export class ValleyEngine {
 
     this.buildSkyAndStars();
     this.buildTerrain();
+    this.buildGrassField();
     this.buildBotanicalFields();
     this.buildDustField();
     this.buildLightRays();
@@ -460,14 +464,173 @@ export class ValleyEngine {
     return { points, material };
   }
 
+  private createGrassBladeGeometry(): THREE.BufferGeometry {
+    // 4-segment tapered curved 3D blade with subtle V-crease rib (9 verts, 7 tris)
+    const levels = [
+      { y: 0.0, halfW: 0.085, zCrease: 0.014 },
+      { y: 0.28, halfW: 0.072, zCrease: 0.012 },
+      { y: 0.58, halfW: 0.052, zCrease: 0.009 },
+      { y: 0.84, halfW: 0.028, zCrease: 0.005 },
+    ];
+
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let i = 0; i < levels.length; i++) {
+      const l = levels[i];
+      // Left edge & right edge with slight forward fold for sculptural moonlight catch
+      positions.push(-l.halfW, l.y, l.zCrease);
+      uvs.push(0, l.y);
+      positions.push(l.halfW, l.y, -l.zCrease);
+      uvs.push(1, l.y);
+    }
+
+    // Tapered pointed tip
+    positions.push(0, 1.0, 0);
+    uvs.push(0.5, 1.0);
+
+    for (let i = 0; i < levels.length - 1; i++) {
+      const row = i * 2;
+      const next = (i + 1) * 2;
+      indices.push(row, row + 1, next);
+      indices.push(row + 1, next + 1, next);
+    }
+    const lastRow = (levels.length - 1) * 2;
+    const tipIndex = levels.length * 2;
+    indices.push(lastRow, lastRow + 1, tipIndex);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    return geo;
+  }
+
+  private buildGrassField(): void {
+    const bladeCount = 78000;
+    const baseGeo = this.createGrassBladeGeometry();
+    const instancedGeo = new THREE.InstancedBufferGeometry();
+    instancedGeo.index = baseGeo.index;
+    instancedGeo.attributes.position = baseGeo.attributes.position;
+    instancedGeo.attributes.uv = baseGeo.attributes.uv;
+    instancedGeo.instanceCount = bladeCount;
+    baseGeo.dispose();
+
+    const rand = createSeededRandom(62819);
+    const localX = new Float32Array(bladeCount);
+    const baseZ = new Float32Array(bladeCount);
+    const scales = new Float32Array(bladeCount * 2);
+    const angles = new Float32Array(bladeCount);
+    const seeds = new Float32Array(bladeCount);
+    const tints = new Float32Array(bladeCount * 3);
+
+    const palette = [
+      new THREE.Color('#276c55'),
+      new THREE.Color('#1f5d56'),
+      new THREE.Color('#30785a'),
+      new THREE.Color('#205761'),
+      new THREE.Color('#3b836a'),
+      new THREE.Color('#2a634b'),
+    ];
+
+    // Clump centers create natural tufted meadow drifts rather than uniform noise
+    const tuftCount = 180;
+    const tufts: Array<{ x: number; z: number; spreadX: number; spreadZ: number; heightBias: number }> = [];
+    for (let t = 0; t < tuftCount; t++) {
+      const side = t % 2 === 0 ? -1 : 1;
+      const dist = 1.8 + Math.pow(rand(), 1.15) * 44.0;
+      tufts.push({
+        x: side * dist,
+        z: rand() * LOOP_LENGTH,
+        spreadX: 2.2 + rand() * 6.5,
+        spreadZ: 4.0 + rand() * 11.0,
+        heightBias: 0.75 + rand() * 0.75,
+      });
+    }
+
+    for (let i = 0; i < bladeCount; i++) {
+      let lx: number;
+      let bz: number;
+      let heightMult = 1.0;
+
+      if (rand() < 0.58) {
+        const tuft = tufts[Math.floor(rand() * tufts.length)];
+        const gx = (rand() + rand() - 1.0);
+        const gz = (rand() + rand() - 1.0);
+        lx = THREE.MathUtils.clamp(tuft.x + gx * tuft.spreadX, -56, 56);
+        bz = ((tuft.z + gz * tuft.spreadZ) % LOOP_LENGTH + LOOP_LENGTH) % LOOP_LENGTH;
+        heightMult = tuft.heightBias;
+      } else {
+        const side = rand() < 0.5 ? -1 : 1;
+        const dist = 0.8 + Math.pow(rand(), 1.08) * 52.0;
+        lx = side * dist;
+        bz = rand() * LOOP_LENGTH;
+      }
+
+      // Taller lush grass along valley shoulders, softer shorter grass near trail center
+      const shoulderFactor = THREE.MathUtils.clamp(Math.abs(lx) / 14.0, 0.48, 1.35);
+
+      localX[i] = lx;
+      baseZ[i] = bz;
+      scales[i * 2] = 0.85 + rand() * 0.95; // width
+      scales[i * 2 + 1] = (1.15 + Math.pow(rand(), 1.2) * 2.15) * shoulderFactor * heightMult; // height
+      angles[i] = rand() * Math.PI * 2;
+      seeds[i] = rand();
+
+      const col = palette[Math.floor(rand() * palette.length)];
+      const shade = 0.72 + rand() * 0.52;
+      tints[i * 3] = col.r * shade;
+      tints[i * 3 + 1] = col.g * shade;
+      tints[i * 3 + 2] = col.b * shade;
+    }
+
+    instancedGeo.setAttribute('aLocalX', new THREE.InstancedBufferAttribute(localX, 1));
+    instancedGeo.setAttribute('aBaseZ', new THREE.InstancedBufferAttribute(baseZ, 1));
+    instancedGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(scales, 2));
+    instancedGeo.setAttribute('aAngle', new THREE.InstancedBufferAttribute(angles, 1));
+    instancedGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
+    instancedGeo.setAttribute('aTint', new THREE.InstancedBufferAttribute(tints, 3));
+
+    const width = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
+
+    this.grassMaterial = new THREE.ShaderMaterial({
+      vertexShader: GRASS_VERTEX_SHADER,
+      fragmentShader: GRASS_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: true,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uCameraZ: { value: 0 },
+        uAspect: { value: width / height },
+        uMouse: { value: new THREE.Vector2(0, 0) },
+        uMouseActive: { value: 0 },
+        uHover: { value: 0 },
+        uIntro: { value: 0 },
+        uSpeed: { value: 0 },
+        uFogColor: { value: _fogColor.clone() },
+      },
+    });
+
+    const grassMesh = new THREE.Mesh(instancedGeo, this.grassMaterial);
+    grassMesh.frustumCulled = false;
+    grassMesh.renderOrder = 1;
+    this.scene.add(grassMesh);
+
+    this.geometries.push(instancedGeo);
+    this.materials.push(this.grassMaterial);
+  }
+
   private buildBotanicalFields(): void {
     const atlas = createBotanicalAtlasTexture(
       this.renderer.capabilities.getMaxAnisotropy()
     );
     this.textures.push(atlas);
 
-    // 18,500 nocturnal fern & foliage sprites carpeting the valley
-    const leaves = this.createBotanicalPoints(18500, false, atlas, 41203);
+    // 4,500 nocturnal fern & broad-leaf accents nestled inside the 3D grass meadow
+    const leaves = this.createBotanicalPoints(4500, false, atlas, 41203);
     this.leafMaterial = leaves.material;
     this.scene.add(leaves.points);
 
@@ -482,7 +645,7 @@ export class ValleyEngine {
     this.textures.push(dustTexture);
 
     const rand = createSeededRandom(55109);
-    const count = 1100;
+    const count = 5200;
     const positions = new Float32Array(count * 3);
     const localX = new Float32Array(count);
     const baseZ = new Float32Array(count);
@@ -594,12 +757,12 @@ export class ValleyEngine {
     const renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(renderPass);
 
-    // Subtle dreamy nocturnal bloom on bright flower cores & cursor-lit blossoms
+    // Subtle dreamy nocturnal bloom on tiny sparks & cursor-lit areas (+20%)
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.floor(width * 0.65), Math.floor(height * 0.65)),
-      0.22,
+      0.27,
       0.62,
-      0.42
+      0.38
     );
     this.composer.addPass(this.bloomPass);
 
@@ -683,6 +846,7 @@ export class ValleyEngine {
     this.renderer.setSize(width, height);
 
     const aspect = width / height;
+    this.grassMaterial.uniforms.uAspect.value = aspect;
     for (const mat of [this.flowerMaterial, this.leafMaterial, this.dustMaterial]) {
       mat.uniforms.uPixelRatio.value = pr;
       mat.uniforms.uViewportHeight.value = height;
@@ -859,8 +1023,16 @@ export class ValleyEngine {
     this.starsPoints.position.copy(_camPos);
     (this.starsPoints.material as THREE.ShaderMaterial).uniforms.uTime.value = this.elapsed;
 
-    // Update terrain & botanical shader uniforms
+    // Update terrain, 3D wind-swept grass & botanical shader uniforms
     this.terrainMaterial.uniforms.uCameraZ.value = this.cameraZ;
+
+    this.grassMaterial.uniforms.uTime.value = this.elapsed;
+    this.grassMaterial.uniforms.uCameraZ.value = this.cameraZ;
+    this.grassMaterial.uniforms.uMouse.value.copy(this.mouseCurrent);
+    this.grassMaterial.uniforms.uMouseActive.value = this.mouseActiveCurrent;
+    this.grassMaterial.uniforms.uHover.value = this.hoverCurrent;
+    this.grassMaterial.uniforms.uIntro.value = introEase;
+    this.grassMaterial.uniforms.uSpeed.value = this.smoothSpeed;
 
     for (const mat of [this.flowerMaterial, this.leafMaterial]) {
       mat.uniforms.uTime.value = this.elapsed;
@@ -908,7 +1080,7 @@ export class ValleyEngine {
       this.postPass.uniforms.uHover.value = this.hoverCurrent;
     }
     if (this.bloomPass) {
-      this.bloomPass.strength = 0.21 + this.hoverCurrent * 0.14 + this.smoothSpeed * 0.06;
+      this.bloomPass.strength = 0.26 + this.hoverCurrent * 0.17 + this.smoothSpeed * 0.07;
     }
   }
 

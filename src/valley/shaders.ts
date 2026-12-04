@@ -172,12 +172,12 @@ void main() {
     float alpha = lightShape * vAlpha * vTwinkle;
     if (alpha < 0.015) discard;
 
-    // Restrained warm nocturnal spark color with bright white-cream center
+    // Warm nocturnal spark color with bright white-cream center (+20% glow)
     vec3 sparkColor = mix(vTint, vec3(1.0, 0.97, 0.90), pinpoint * 0.75);
-    vec3 color = sparkColor * (0.58 + pinpoint * 0.65 + vHover * 0.22);
+    vec3 color = sparkColor * (0.70 + pinpoint * 0.78 + vHover * 0.26);
 
-    // Subtle cursor proximity brightening
-    color += vec3(1.0, 0.95, 0.84) * vMouseGlow * 0.45;
+    // Cursor proximity brightening (+30%)
+    color += vec3(1.0, 0.95, 0.84) * vMouseGlow * 0.78;
 
     // Soft nocturnal depth attenuation
     float fogDim = 1.0 - vFogFactor * (0.78 - vHover * 0.35);
@@ -208,8 +208,8 @@ void main() {
 
   vec3 baseColor = texel.rgb * vTint;
   vec3 emberColor = vec3(0.45, 0.85, 0.72);
-  vec3 color = mix(baseColor * 0.30, emberColor * (0.42 + orbCore * 0.28), vHover * 0.85);
-  color += vec3(0.42, 0.88, 0.76) * vMouseGlow * 0.26;
+  vec3 color = mix(baseColor * 0.05, emberColor * (0.50 + orbCore * 0.34), vHover * 0.85);
+  color += vec3(0.42, 0.88, 0.76) * vMouseGlow * 0.46;
   color = mix(color, uFogColor, vFogFactor * (1.0 - vHover * 0.45));
 
   gl_FragColor = vec4(color, finalAlpha * mix(0.95, 0.78, vHover));
@@ -289,7 +289,187 @@ void main() {
   float a = tex.a * vAlpha;
   if (a < 0.01) discard;
   vec3 col = mix(vec3(0.76, 0.88, 0.92), vec3(1.0, 0.95, 0.82), clamp(0.45 + vGlow, 0.0, 1.0));
-  gl_FragColor = vec4(col * (0.78 + vGlow * 0.28), a);
+  gl_FragColor = vec4(col * (0.94 + vGlow * 0.48), a);
+}
+`;
+
+export const GRASS_VERTEX_SHADER = `
+${GLSL_TERRAIN_FUNCTIONS}
+
+attribute float aLocalX;
+attribute float aBaseZ;
+attribute vec2 aScale;
+attribute float aAngle;
+attribute float aSeed;
+attribute vec3 aTint;
+
+uniform float uTime;
+uniform float uCameraZ;
+uniform float uAspect;
+uniform vec2 uMouse;
+uniform float uMouseActive;
+uniform float uHover;
+uniform float uIntro;
+uniform float uSpeed;
+
+varying vec2 vUv;
+varying float vFogFactor;
+varying float vWindStrength;
+varying float vMouseGlow;
+varying float vAlpha;
+varying float vBladeSide;
+varying vec3 vTint;
+
+void main() {
+  // Seamless infinite wrap ahead of camera (traveling toward -Z)
+  float relZ = mod(aBaseZ - uCameraZ + 14.0, LOOP_LENGTH) - (LOOP_LENGTH - 14.0);
+  float worldZ = uCameraZ + relZ;
+
+  float centerX = getValleyCenterX(worldZ);
+  float worldX = centerX + aLocalX;
+  float groundY = getValleyHeight(aLocalX, worldZ) - 0.12;
+
+  // Distance to camera for organic emergence and far fade
+  vec3 rootWorld = vec3(worldX, groundY, worldZ);
+  vec4 rootMv = modelViewMatrix * vec4(rootWorld, 1.0);
+  float camDist = max(0.5, -rootMv.z);
+
+  float growProgress = smoothstep(145.0, 22.0, camDist);
+  float introMask = smoothstep(0.0, 1.0, uIntro * 1.4 - (camDist / 155.0) * 0.65 - aSeed * 0.16);
+  float heightScale = aScale.y * mix(0.22, 1.0, pow(growProgress, 0.78)) * introMask;
+  float widthScale = aScale.x * mix(0.65, 1.0, growProgress);
+
+  // Normalized height along blade (0 = root, 1 = tip)
+  float h = uv.y;
+  float bendProfile = h * h;
+  float tipFlutterProfile = h * h * h;
+
+  // Multi-layered rolling nocturnal wind field across the valley
+  float windTime = uTime * mix(1.0, 0.32, uHover);
+  float gustWave1 = sin(worldX * 0.085 + worldZ * 0.062 - windTime * 1.65);
+  float gustWave2 = sin(worldX * 0.17 - worldZ * 0.11 - windTime * 2.45 + 1.3);
+  float crossRipple = cos(worldX * 0.12 + worldZ * 0.15 - windTime * 1.25 + aSeed * 3.14);
+
+  // Traveling gust front (creates sweeping visible ribbons across the meadow)
+  float gustEnvelope = 0.55 + 0.45 * sin(worldX * 0.045 + worldZ * 0.038 - windTime * 0.85);
+  float primaryWind = (0.42 + gustWave1 * 0.48 + gustWave2 * 0.24) * gustEnvelope;
+  float tipFlutter = sin(windTime * (3.6 + aSeed * 2.8) + aSeed * 29.0 + worldZ * 0.35) * 0.16;
+
+  // Natural resting droop + animated cantilever bend
+  float naturalArch = (0.28 + aSeed * 0.36) * bendProfile;
+  float windBendX = (primaryWind * 0.88 + tipFlutter) * bendProfile * heightScale * 0.58;
+  float windBendZ = (crossRipple * 0.45 + primaryWind * 0.32 + uSpeed * 0.65) * bendProfile * heightScale * 0.48;
+
+  // Gentle camera wake parting blades right next to the lens
+  float wakeDist = length(rootMv.xz);
+  float wakeForce = smoothstep(5.5, 1.2, wakeDist);
+  float wakeSign = aLocalX >= 0.0 ? 1.0 : -1.0;
+  windBendX += wakeSign * wakeForce * 1.35 * bendProfile;
+
+  // Screen-space cursor wind-brush: blades bow away from pointer & shimmer
+  float mouseGlow = 0.0;
+  vec4 rootClip = projectionMatrix * rootMv;
+  if (rootClip.w > 0.2 && uMouseActive > 0.001) {
+    vec2 ndc = rootClip.xy / rootClip.w;
+    vec2 delta = ndc - uMouse;
+    vec2 aspectDelta = vec2(delta.x * uAspect, delta.y);
+    float screenDist = length(aspectDelta);
+    float radius = 0.38;
+    if (screenDist < radius) {
+      float t = 1.0 - screenDist / radius;
+      vec2 pushDir = aspectDelta / max(screenDist, 0.0001);
+      float brushStrength = t * t * uMouseActive * (1.55 + tipFlutterProfile * 0.6);
+      windBendX += pushDir.x * brushStrength * bendProfile;
+      windBendZ -= pushDir.y * brushStrength * 0.75 * bendProfile;
+      mouseGlow = pow(t, 1.6) * uMouseActive;
+    }
+  }
+
+  // Rotate local blade geometry around Y by instance yaw aAngle
+  float ca = cos(aAngle);
+  float sa = sin(aAngle);
+  vec3 localPos = vec3(
+    position.x * widthScale,
+    position.y * heightScale,
+    position.z * widthScale + naturalArch * heightScale * 0.32
+  );
+
+  vec3 rotatedPos = vec3(
+    localPos.x * ca - localPos.z * sa,
+    localPos.y,
+    localPos.x * sa + localPos.z * ca
+  );
+
+  // Arc-length preservation: as blade leans over horizontally, tip drops slightly
+  float totalLean = length(vec2(windBendX, windBendZ));
+  float verticalDrop = min(rotatedPos.y * 0.42, totalLean * totalLean * 0.14);
+
+  vec3 finalWorldPos = vec3(
+    worldX + rotatedPos.x + windBendX,
+    groundY + rotatedPos.y - verticalDrop,
+    worldZ + rotatedPos.z + windBendZ
+  );
+
+  vec4 mvPosition = modelViewMatrix * vec4(finalWorldPos, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+
+  float nearFade = smoothstep(1.3, 4.6, camDist);
+  float farFade = 1.0 - smoothstep(115.0, 175.0, camDist);
+  float fog = 1.0 - exp(-pow(camDist * 0.012, 1.72));
+
+  vUv = uv;
+  vFogFactor = clamp(fog, 0.0, 1.0);
+  vWindStrength = clamp(primaryWind * 0.55 + 0.45, 0.0, 1.0);
+  vMouseGlow = mouseGlow;
+  vAlpha = nearFade * farFade * introMask;
+  vBladeSide = position.x;
+  vTint = aTint;
+}
+`;
+
+export const GRASS_FRAGMENT_SHADER = `
+uniform vec3 uFogColor;
+uniform float uHover;
+
+varying vec2 vUv;
+varying float vFogFactor;
+varying float vWindStrength;
+varying float vMouseGlow;
+varying float vAlpha;
+varying float vBladeSide;
+varying vec3 vTint;
+
+void main() {
+  if (vAlpha < 0.015) discard;
+
+  float h = vUv.y;
+
+  // Ultra-dim nocturnal grass gradient (-70%) with subtle V-crease midrib lighting
+  vec3 rootColor = vec3(0.002, 0.005, 0.005);
+  vec3 midColor = vTint * 0.095;
+  vec3 tipColor = mix(vTint * 0.17, vec3(0.072, 0.12, 0.108), 0.34);
+
+  vec3 bladeCol = mix(rootColor, midColor, smoothstep(0.0, 0.58, h));
+  bladeCol = mix(bladeCol, tipColor, smoothstep(0.45, 1.0, h));
+
+  // Subtle side-facet shading across central rib for 3D sculptural depth
+  float ribShade = 0.86 + 0.24 * smoothstep(-0.04, 0.04, vBladeSide);
+  bladeCol *= ribShade;
+
+  // Whisper-quiet moonlight sheen riding along moving wind gusts (-70%)
+  float moonRim = pow(h, 2.5) * (0.024 + vWindStrength * 0.036);
+  bladeCol += vec3(0.46, 0.70, 0.66) * moonRim;
+
+  // Luminous bioluminescent highlight when cursor brushes across blades (+30%)
+  bladeCol += vec3(0.55, 0.88, 0.76) * vMouseGlow * (0.38 + h * 0.55);
+
+  // Gently dim during hover focus state so floating embers stand out
+  bladeCol *= mix(1.0, 0.62, uHover);
+
+  // Blend into nocturnal depth fog
+  vec3 finalColor = mix(bladeCol, uFogColor, vFogFactor);
+
+  gl_FragColor = vec4(finalColor, vAlpha);
 }
 `;
 

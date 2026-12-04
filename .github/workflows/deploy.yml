@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: 'pages'
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -20,11 +20,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build site with prebuilt fallback
+      - name: Build site with prebuilt docs fallback
         run: |
           if npm install --legacy-peer-deps && npm run build && [ -f dist/index.html ]; then
             echo "DEPLOY_DIR=./dist" >> "$GITHUB_ENV"

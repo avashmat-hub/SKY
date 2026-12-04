@@ -24,8 +24,8 @@ const PROJECTS = [
   {
     id: '03',
     title: 'В СКАЛЕ',
-    url: 'https://avashmat-hub.github.io/sky-rift',
-    displayUrl: 'avashmat-hub.github.io/sky-rift',
+    url: 'https://avashmat-hub.github.io/2.0/',
+    displayUrl: 'avashmat-hub.github.io/2.0',
   },
   {
     id: '04',
@@ -36,8 +36,8 @@ const PROJECTS = [
   {
     id: '05',
     title: 'AETHER CANYON',
-    url: 'https://skyrift.tilda.ws/bridge',
-    displayUrl: 'skyrift.tilda.ws/bridge',
+    url: 'https://avashmat-hub.github.io/SKY-RIFT-private/',
+    displayUrl: 'avashmat-hub.github.io/SKY-RIFT-private',
   },
 ];
 
