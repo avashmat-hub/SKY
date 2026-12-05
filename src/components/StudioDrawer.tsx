@@ -30,8 +30,8 @@ const PROJECTS = [
   {
     id: '04',
     title: 'КОМПЛЕКС 1.0',
-    url: 'https://sites.google.com/d/183_HC5ASWJzuQJgXRuwOMeAjTCBNagbK/p/1aZpeg1uBqMUqKPkqs7o7J8dEU0Ti7t9p/edit',
-    displayUrl: 'sites.google.com/d/183_HC5A...Ti7t9p',
+    url: 'https://avashmat-hub.github.io/1.0/',
+    displayUrl: 'avashmat-hub.github.io/1.0',
   },
   {
     id: '05',
