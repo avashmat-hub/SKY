@@ -75,7 +75,7 @@ export class ValleyEngine {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private audioListener: THREE.AudioListener;
+  private audioListener: THREE.AudioListener | null = null;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private postPass: ShaderPass | null = null;
@@ -142,11 +142,14 @@ export class ValleyEngine {
     const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
 
     this.camera = new THREE.PerspectiveCamera(52, width / height, 0.25, 420);
-    this.audioListener = new THREE.AudioListener();
-    this.camera.add(this.audioListener);
-
     this.audioStore = new AmbientAudioStore();
-    this.audioStore.initAudio(this.audioListener);
+    try {
+      this.audioListener = new THREE.AudioListener();
+      this.camera.add(this.audioListener);
+      this.audioStore.initAudio(this.audioListener);
+    } catch {
+      this.audioListener = null;
+    }
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -170,23 +173,31 @@ export class ValleyEngine {
     this.buildBotanicalFields();
     this.buildDustField();
     this.buildLightRays();
-    this.setupPostProcessing(width, height);
+    try {
+      this.setupPostProcessing(width, height);
+    } catch {
+      this.composer = null;
+      this.bloomPass = null;
+      this.postPass = null;
+    }
 
     if (!this.isSoftwareGl) {
-      this.renderer.compile(this.scene, this.camera);
+      try {
+        this.renderer.compile(this.scene, this.camera);
+      } catch {
+        // Ignore pre-warm errors; shaders will compile on first draw
+      }
     }
 
     this.bindEvents();
 
-    // Signal loaded on next animation frame so initial scene state is primed
-    requestAnimationFrame(() => {
+    this.lastTime = performance.now();
+    this.frameId = requestAnimationFrame(() => {
       if (!this.disposed) {
         this.onLoaded();
+        this.tick();
       }
     });
-
-    this.lastTime = performance.now();
-    this.tick();
   }
 
   private buildSkyAndStars(): void {
@@ -1096,7 +1107,16 @@ export class ValleyEngine {
       if (this.isSoftwareGl || !this.composer) {
         this.renderer.render(this.scene, this.camera);
       } else {
-        this.composer.render();
+        try {
+          this.composer.render();
+        } catch {
+          // Disable post-processing if FBO/render target fails on this device
+          this.composer.dispose();
+          this.composer = null;
+          this.bloomPass = null;
+          this.postPass = null;
+          this.renderer.render(this.scene, this.camera);
+        }
       }
     }
 

@@ -18,14 +18,26 @@ export default function App() {
 
     let introShown = false;
 
+    const loadFailsafe = window.setTimeout(() => {
+      setLoaded(true);
+    }, 1200);
+    const introFailsafe = window.setTimeout(() => {
+      if (!introShown) {
+        introShown = true;
+        setIntroDone(true);
+      }
+    }, 1800);
+
     let engine: ValleyEngine | null = null;
     try {
       engine = new ValleyEngine(
         container,
         () => {
+          window.clearTimeout(loadFailsafe);
           setLoaded(true);
         },
         () => {
+          window.clearTimeout(introFailsafe);
           if (!introShown) {
             introShown = true;
             setIntroDone(true);
@@ -40,6 +52,8 @@ export default function App() {
       );
       engineRef.current = engine;
     } catch {
+      window.clearTimeout(loadFailsafe);
+      window.clearTimeout(introFailsafe);
       setLoaded(true);
       setIntroDone(true);
     }
@@ -58,6 +72,8 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
+      window.clearTimeout(loadFailsafe);
+      window.clearTimeout(introFailsafe);
       window.removeEventListener('keydown', handleKeyDown);
       engine?.dispose();
       engineRef.current = null;

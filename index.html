@@ -18,7 +18,12 @@
     <script type="module" src="/src/main.tsx"></script>
     <script>
       window.setTimeout(function () {
+        var isViteDev = !!document.querySelector('script[src*="@vite/client"]');
+        var host = window.location.hostname || '';
+        var isPreview = /^(localhost|127\.0\.0\.1)$/i.test(host) || /\.run\.app$/i.test(host);
         if (
+          !isViteDev &&
+          !isPreview &&
           !window.__SKYRIFT_MOUNTED__ &&
           document.querySelector('script[src*="main.tsx"]') &&
           !/\/docs\/?$/i.test(window.location.pathname)
@@ -29,7 +34,7 @@
             })
             .catch(function () {});
         }
-      }, 650);
+      }, 1500);
     </script>
   </body>
 </html>
