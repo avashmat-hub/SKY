@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fernhollow</title>
+    <meta name="description" content="Студия регенеративного дизайна. Прогуляйтесь по ночной долине цветов, которые растут по мере вашего движения." />
+    <meta property="og:title" content="Fernhollow" />
+    <meta property="og:description" content="Студия регенеративного дизайна. Прогуляйтесь по ночной долине цветов, которые растут по мере вашего движения." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400&family=Manrope:wght@400;500&family=Oswald:wght@400&display=swap" rel="stylesheet" />
+    <script type="module" crossorigin src="./assets/index-C2DW9HMh.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DlTNgoR4.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      window.setTimeout(function () {
+        var isViteDev = !!document.querySelector('script[src*="@vite/client"]');
+        var host = window.location.hostname || '';
+        var isPreview = /^(localhost|127\.0\.0\.1)$/i.test(host) || /\.run\.app$/i.test(host);
+        if (
+          !isViteDev &&
+          !isPreview &&
+          !window.__SKYRIFT_MOUNTED__ &&
+          document.querySelector('script[src*="main.tsx"]') &&
+          !/\/docs\/?$/i.test(window.location.pathname)
+        ) {
+          fetch('./docs/index.html', { method: 'HEAD' })
+            .then(function (r) {
+              if (r.ok) window.location.replace('./docs/');
+            })
+            .catch(function () {});
+        }
+      }, 1500);
+    </script>
+  </body>
+</html>
+

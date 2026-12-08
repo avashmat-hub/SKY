@@ -13,29 +13,34 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@400&family=Manrope:wght@400;500&family=Oswald:wght@400&display=swap" rel="stylesheet" />
   </head>
-  <body>
+  <body style="background:#000">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <!-- GITHUB_PAGES_FALLBACK_START -->
     <script>
-      window.setTimeout(function () {
-        var isViteDev = !!document.querySelector('script[src*="@vite/client"]');
+      (function () {
         var host = window.location.hostname || '';
+        var isViteDev = !!document.querySelector('script[src*="@vite/client"]');
         var isPreview = /^(localhost|127\.0\.0\.1)$/i.test(host) || /\.run\.app$/i.test(host);
-        if (
-          !isViteDev &&
-          !isPreview &&
-          !window.__SKYRIFT_MOUNTED__ &&
-          document.querySelector('script[src*="main.tsx"]') &&
-          !/\/docs\/?$/i.test(window.location.pathname)
-        ) {
-          fetch('./docs/index.html', { method: 'HEAD' })
+        if (isViteDev || isPreview) return;
+        var hasTsx = !!document.querySelector('script[src*="main.tsx"]');
+        if (!hasTsx || /\/docs\/?$/i.test(window.location.pathname)) return;
+        var goToDocs = function () {
+          if (window.__SKYRIFT_MOUNTED__) return;
+          fetch('./docs/index.html')
             .then(function (r) {
               if (r.ok) window.location.replace('./docs/');
             })
             .catch(function () {});
+        };
+        if (/\.github\.io$/i.test(host)) {
+          window.setTimeout(goToDocs, 80);
+        } else {
+          window.setTimeout(goToDocs, 1500);
         }
-      }, 1500);
+      })();
     </script>
+    <!-- GITHUB_PAGES_FALLBACK_END -->
   </body>
 </html>
 

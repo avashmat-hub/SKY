@@ -39,6 +39,12 @@ const PROJECTS = [
     url: 'https://avashmat-hub.github.io/SKY-RIFT-private/',
     displayUrl: 'avashmat-hub.github.io/SKY-RIFT-private',
   },
+  {
+    id: '06',
+    title: 'ДОЛГОЛЕТИЕ',
+    url: 'https://avashmat-hub.github.io/4.0/',
+    displayUrl: 'avashmat-hub.github.io/4.0',
+  },
 ];
 
 export const StudioDrawer: React.FC<StudioDrawerProps> = ({ section, onClose }) => {

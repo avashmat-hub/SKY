@@ -16,6 +16,12 @@ export default defineConfig(() => {
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
+        transformIndexHtml(html: string): string {
+          return html.replace(
+            /\s*<!-- GITHUB_PAGES_FALLBACK_START -->[\s\S]*?<!-- GITHUB_PAGES_FALLBACK_END -->\s*/g,
+            '\n  '
+          );
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;

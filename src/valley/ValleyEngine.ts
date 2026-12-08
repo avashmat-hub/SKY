@@ -71,6 +71,7 @@ export class ValleyEngine {
   public audioStore: AmbientAudioStore;
 
   private isSoftwareGl: boolean;
+  private isMobile: boolean;
   private reducedMotion: boolean;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -131,6 +132,9 @@ export class ValleyEngine {
     this.onSpeedChange = onSpeedChange;
 
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.isMobile =
+      typeof navigator !== 'undefined' &&
+      /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent);
     this.reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -152,15 +156,17 @@ export class ValleyEngine {
     }
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
+      antialias: !this.isSoftwareGl && !this.isMobile,
+      powerPreference: this.isMobile ? 'default' : 'high-performance',
       alpha: false,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+      this.isSoftwareGl || this.isMobile
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 1.5)
     );
     this.renderer.setSize(width, height);
 
@@ -519,7 +525,7 @@ export class ValleyEngine {
   }
 
   private buildGrassField(): void {
-    const bladeCount = 78000;
+    const bladeCount = this.isMobile ? 22000 : 78000;
     const baseGeo = this.createGrassBladeGeometry();
     const instancedGeo = new THREE.InstancedBufferGeometry();
     instancedGeo.index = baseGeo.index;
@@ -640,13 +646,23 @@ export class ValleyEngine {
     );
     this.textures.push(atlas);
 
-    // 4,500 nocturnal fern & broad-leaf accents nestled inside the 3D grass meadow
-    const leaves = this.createBotanicalPoints(4500, false, atlas, 41203);
+    // Nocturnal fern & broad-leaf accents nestled inside the 3D grass meadow
+    const leaves = this.createBotanicalPoints(
+      this.isMobile ? 2000 : 4500,
+      false,
+      atlas,
+      41203
+    );
     this.leafMaterial = leaves.material;
     this.scene.add(leaves.points);
 
-    // 16,000 very tiny shimmering lights scattered across the midnight valley
-    const flowers = this.createBotanicalPoints(16000, true, atlas, 77319);
+    // Very tiny shimmering lights scattered across the midnight valley
+    const flowers = this.createBotanicalPoints(
+      this.isMobile ? 7000 : 16000,
+      true,
+      atlas,
+      77319
+    );
     this.flowerMaterial = flowers.material;
     this.scene.add(flowers.points);
   }
@@ -656,7 +672,7 @@ export class ValleyEngine {
     this.textures.push(dustTexture);
 
     const rand = createSeededRandom(55109);
-    const count = 5200;
+    const count = this.isMobile ? 2200 : 5200;
     const positions = new Float32Array(count * 3);
     const localX = new Float32Array(count);
     const baseZ = new Float32Array(count);
@@ -759,7 +775,7 @@ export class ValleyEngine {
   }
 
   private setupPostProcessing(width: number, height: number): void {
-    if (this.isSoftwareGl) return;
+    if (this.isSoftwareGl || this.isMobile) return;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.setSize(width, height);
@@ -848,7 +864,10 @@ export class ValleyEngine {
     if (this.disposed) return;
     const width = Math.max(1, this.mountEl.clientWidth || window.innerWidth);
     const height = Math.max(1, this.mountEl.clientHeight || window.innerHeight);
-    const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const pr =
+      this.isSoftwareGl || this.isMobile
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 1.5);
 
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
