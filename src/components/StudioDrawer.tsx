@@ -23,7 +23,7 @@ const PROJECTS = [
   },
   {
     id: '03',
-    title: 'В СКАЛЕ',
+    title: 'ОРЛИННАЯ ПОЛКА',
     url: 'https://avashmat-hub.github.io/2.0/',
     displayUrl: 'avashmat-hub.github.io/2.0',
   },
@@ -35,7 +35,7 @@ const PROJECTS = [
   },
   {
     id: '05',
-    title: 'AETHER CANYON',
+    title: 'ГОРИЗОНТ ВНЕ РАДАРОВ',
     url: 'https://avashmat-hub.github.io/SKY-RIFT-private/',
     displayUrl: 'avashmat-hub.github.io/SKY-RIFT-private',
   },
